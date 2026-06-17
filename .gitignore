@@ -1,0 +1,55 @@
+# ---- Secrets & credentials (NEVER commit) ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+credentials.json
+secrets.yaml
+.snowflake/
+
+# ---- Raw / large data (regenerate or download) ----
+data/raw/
+data/bronze/
+data/silver/
+data/gold/
+*.parquet
+*.duckdb
+*.duckdb.wal
+warehouse.duckdb*
+
+# Keep fixtures and folder markers
+!data/fixtures/
+!data/fixtures/*.csv
+!**/.gitkeep
+
+# ---- ML artifacts ----
+mlruns/
+mlartifacts/
+*.pkl
+*.joblib
+docs/*.png
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.ipynb_checkpoints/
+
+# ---- OS / IDE ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
