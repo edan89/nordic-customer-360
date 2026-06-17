@@ -1,11 +1,13 @@
 # Nordic Customer 360 — Churn Intelligence Platform
 
-![CI](https://img.shields.io/badge/CI-GitHub%20Actions-blue)
+![CI](https://github.com/edan89/nordic-customer-360/actions/workflows/ci.yml/badge.svg)
 ![Python](https://img.shields.io/badge/Python-3.11-blue)
 ![Warehouse](https://img.shields.io/badge/Warehouse-DuckDB%20%7C%20Snowflake-orange)
-![Tests](https://img.shields.io/badge/tests-pytest-green)
+![Tests](https://img.shields.io/badge/tests-19%20passing-brightgreen)
 
-A production-minded data engineering pipeline that consolidates fragmented Nordic banking data into a single **Customer 360** data product and flags churn risk in advance. Built with a **medallion architecture** (Bronze → Silver → Gold) and a churn ML layer following MLOps practices.
+A production-minded data engineering pipeline that consolidates fragmented Nordic banking data into a single **Customer 360** data product and flags churn risk in advance. Built with a **medallion architecture** (Bronze → Silver → Gold) plus a churn ML layer following MLOps practices.
+
+> **Runs in ~2 minutes on any machine — no cloud account, no API keys, no data download.** The default backend is local DuckDB and synthetic data is generated on the fly. Snowflake is a one-flag switch when you want the cloud path.
 
 ## Problem
 
@@ -20,8 +22,8 @@ data/raw/*.csv ──► BRONZE ──► SILVER ──► GOLD (Customer 360) �
                                PII-masked signals                 inference
 ```
 
-- **Bronze** ingests raw CSVs unchanged, tagging provenance metadata.
-- **Silver** cleans, types, deduplicates, maps geography to Nordic ISO codes, masks PII, and validates every column against a **Pandera** schema.
+- **Bronze** ingests raw CSVs unchanged, tagging provenance metadata (Hive-landing-zone pattern).
+- **Silver** cleans, types, deduplicates, maps geography to Nordic ISO codes, **masks PII**, and validates every column against a **Pandera** contract.
 - **Gold** materialises `CUSTOMER_360` with RFM scores, 3-month rolling spend, regional spend deciles, and churn-signal flags — pure SQL with CTEs and window functions.
 - **ML** trains a Random Forest churn classifier, emits a model card, and writes batch predictions back to the warehouse.
 
@@ -29,51 +31,43 @@ data/raw/*.csv ──► BRONZE ──► SILVER ──► GOLD (Customer 360) �
 
 `Python 3.11` · `pandas` · `DuckDB` / `Snowflake` (pluggable) · `Pandera` · `scikit-learn` · `MLflow` · `pytest` · `GitHub Actions`
 
-## Key results (synthetic data)
+---
 
-- Churn model trained end-to-end with interpretable feature importances.
-- ~5% of customers flagged high-risk; cross-sell targets identified by tenure window.
-- Three Nordic markets (FI/SE/NO) with distinct spend profiles via regional deciles.
-
-## How to run
+## Quickstart (local, ~2 min)
 
 ```bash
-# 1. Setup
+git clone https://github.com/edan89/nordic-customer-360.git
+cd nordic-customer-360
+
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-pip install -e .
-cp .env.example .env                                # defaults to local DuckDB; no account needed
+pip install -r requirements.txt && pip install -e .
 
-# 2. Generate synthetic data (or drop real Kaggle CSVs into data/raw/)
-python scripts/generate_synthetic_data.py
+cp .env.example .env                  # defaults to local DuckDB — nothing to edit
 
-# 3. Run the full pipeline (Bronze -> Silver -> Gold -> ML)
-python -m pipeline.run_pipeline
-
-# 4. Run tests
-pytest tests/ --cov=pipeline
+python scripts/generate_synthetic_data.py    # creates data/raw/*.csv
+python -m pipeline.run_pipeline               # Bronze -> Silver -> Gold -> ML
 ```
 
-Switch to Snowflake by setting `WAREHOUSE_BACKEND=snowflake` and the `SNOWFLAKE_*` variables in `.env` (see `docs/architecture.md`).
-
-## Project structure
+Expected tail of the run:
 
 ```
-pipeline/   bronze | silver | gold | ml  + warehouse abstraction + orchestrator
-tests/      pytest suite (Bronze, Silver, Gold, ML, e2e)
-notebooks/  01_eda · 02_churn_analysis · 03_model_card
-docs/       architecture.md · data_dictionary.md
-scripts/    generate_synthetic_data.py
-.github/    workflows/ci.yml
+Materialised GOLD.CUSTOMER_360: 10000 rows
+Model AUC=0.67
+Scored 10000 customers; ~500 flagged (>= 0.70)
 ```
 
-## Data
+`make setup && make data && make run` does the same via the Makefile.
 
-Synthetic data is generated locally to match the schema of two public Kaggle datasets (Bank Customer Churn; Financial Transactions). Real CSVs can be dropped into `data/raw/` with the same column names. Raw data is **gitignored**; only 50-row test fixtures are committed.
+## Testing & CI
 
-> Geography is intentionally remapped to Nordic ISO codes (FI/SE/NO) as a portfolio framing choice — documented in `docs/data_dictionary.md`.
+```bash
+pytest tests/ --cov=pipeline        # 19 tests across Bronze, Silver, Gold, ML, e2e
+```
 
-## Documentation
+Every transform has a test and every layer schema has a Pandera validator. Tests run on **committed 50-row fixtures** (in `data/fixtures/`) — fast, deterministic, no warehouse needed. **GitHub Actions** ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs the full suite with coverage on every push and PR.
 
-- [Architecture & engineering decisions](docs/architecture.md)
-- [Data dictionary](docs/data_dictionary.md)
+## Deploy to Snowflake (optional cloud path)
+
+1. Run [`docs/snowflake_setup.sql`](docs/snowflake_setup.sql) once in a Snowflake worksheet (creates the database, schemas, warehouse, and Silver tables).
+2. In `.env`, set `WAREHOUSE_BACKEND=snowflake` and fill in the `SNOWFLAKE_*` variables.
+3. `python -m pipeline.run_pipeline` — the same code now loads Silver, material
